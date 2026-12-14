@@ -1,0 +1,597 @@
+(() => {
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const root = document.documentElement;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  // Older phone browsers can't lay out the scroll scenes, so they get the still version of the page.
+  const modern = !!window.CSS && CSS.supports("translate", "1px") && CSS.supports("height", "1svh") && CSS.supports("overflow", "clip");
+  const animate = modern && !reduced.matches;
+  if (animate) root.classList.add("motion");
+  // On a slow connection the opening is already on screen by now, so don't hide it again to animate it.
+  const late = performance.now() > 2500;
+  if (late) root.classList.add("late");
+  // If setup ever fails, drop back to the still version instead of leaving blank sections.
+  let ready = false;
+  addEventListener("error", () => { if (!ready) root.classList.remove("motion"); });
+  reduced.addEventListener("change", () => location.reload());
+
+  /* ---------- Photos and albums ---------- */
+
+  const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  // Frame numbers the camera used for videos or that were never exported.
+  const missing = new Set([363, 365, ...range(370, 374), ...range(378, 381), ...range(387, 401), 419, 427, 428, 430, 431, 432, 435, 436, 469, 484, 486, 489, 503, 509, 510, 519, 523, 526, 527, 530,
+    474, 475, 549]); // the last three are accidental shots of the floor
+  const photos = range(337, 553).filter((id) => !missing.has(id));
+  const albums = [
+    { key: "field", name: "Out on the field", cover: 349, has: (n) => n <= 353 },
+    { key: "ready", name: "Setting up the hall", cover: 354, has: (n) => n >= 354 && n <= 364 },
+    { key: "seats", name: "Taking our seats", cover: 375, has: (n) => n >= 366 && n <= 386 },
+    { key: "prayer", name: "Praying together", cover: 426, has: (n) => (n >= 402 && n <= 429) || (n >= 464 && n <= 468) },
+    { key: "greeting", name: "Greeting each other", cover: 456, has: (n) => n >= 437 && n <= 463 },
+    { key: "worship", name: "Worship", cover: 476, has: (n) => n === 433 || n === 434 || (n >= 470 && n <= 529 && n !== 525) || n >= 550 },
+    { key: "word", name: "The Word and notes", cover: 537, has: (n) => n === 525 || (n >= 531 && n <= 548) },
+  ].map((a) => ({ ...a, ids: photos.filter(a.has) }));
+  const listOf = (key) => albums.find((a) => a.key === key)?.ids || photos;
+  const albumOf = (id) => albums.find((a) => a.ids.includes(id));
+  const src = (id, thumb) => `assets/photos/1s3a${String(id).padStart(4, "0")}${thumb ? "-thumb" : ""}.webp`;
+  const tile = (id) => `assets/tiles/${id}.webp`;
+  const describe = (id) => {
+    const a = albumOf(id);
+    return `${a.name}, photo ${a.ids.indexOf(id) + 1} of ${a.ids.length}`;
+  };
+  const picture = (url, alt = "", lazy = true) => {
+    const img = new Image();
+    if (lazy) img.loading = "lazy";
+    img.decoding = "async";
+    img.alt = alt;
+    img.src = url;
+    return img;
+  };
+
+  /* ---------- Viewer, archive, clips ---------- */
+
+  // Phones from before 2022 have no <dialog>.
+  if (!window.HTMLDialogElement) $$("dialog").forEach((d) => {
+    d.classList.add("plain-dialog");
+    d.showModal = () => { d.setAttribute("open", ""); root.style.overflow = "hidden"; };
+    d.close = () => {
+      d.removeAttribute("open");
+      if (!$("dialog[open]")) root.style.overflow = "";
+      d.dispatchEvent(new Event("close"));
+    };
+    $("form", d).addEventListener("submit", (e) => { e.preventDefault(); d.close(); });
+  });
+
+  const viewer = $(".viewer");
+  const viewerImage = $(".viewer-image");
+  let list = photos;
+  let at = 0;
+  const show = (i) => {
+    at = (i + list.length) % list.length;
+    viewerImage.src = src(list[at]);
+    viewerImage.alt = describe(list[at]);
+    $(".viewer-bar p").textContent = describe(list[at]);
+    picture(src(list[(at + 1) % list.length]), "", false);
+  };
+  const openPhoto = (id, from) => {
+    list = from || albumOf(id).ids;
+    show(list.indexOf(id));
+    viewer.showModal();
+  };
+  $$("[data-view]").forEach((b) => b.addEventListener("click", () => show(at + Number(b.dataset.view))));
+  viewer.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") show(at - 1);
+    if (e.key === "ArrowRight") show(at + 1);
+  });
+  let touchX = null;
+  viewerImage.addEventListener("pointerdown", (e) => { touchX = e.clientX; });
+  viewerImage.addEventListener("pointerup", (e) => {
+    const d = e.clientX - touchX;
+    if (touchX !== null && Math.abs(d) > 45) show(at - Math.sign(d));
+    touchX = null;
+  });
+  viewerImage.draggable = false;
+
+  const archive = $(".archive");
+  const grid = $(".archive-grid");
+  let current = photos;
+  const fill = (key) => {
+    current = listOf(key);
+    $("#archive-title").textContent = key === "all" ? `All ${photos.length} photos` : albums.find((a) => a.key === key).name;
+    $$(".chips button").forEach((b) => {
+      const on = b.dataset.album === key;
+      b.setAttribute("aria-pressed", on);
+      if (on) requestAnimationFrame(() => b.parentElement.scrollTo({ left: b.offsetLeft - 24 }));
+    });
+    grid.replaceChildren(...current.map((id) => {
+      const a = document.createElement("a");
+      a.href = src(id);
+      a.dataset.photo = id;
+      a.append(picture(src(id, true), describe(id)));
+      return a;
+    }));
+    archive.scrollTop = 0;
+  };
+  $(".chips").append(...[{ key: "all", name: "All" }, ...albums].map((a) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.album = a.key;
+    b.textContent = a.name;
+    b.addEventListener("click", () => fill(a.key));
+    return b;
+  }));
+
+  const clips = { voices: "Campers singing", hands: "Hands raised in the rows", stage: "The stage during worship", word: "The speaker at the lectern" };
+  const cinema = $(".cinema");
+  const video = $("video", cinema);
+  cinema.addEventListener("close", () => { video.pause(); video.removeAttribute("src"); video.load(); });
+
+  document.addEventListener("click", (e) => {
+    if (e.target.matches("dialog") && e.target !== viewer) return e.target.close();
+    const open = e.target.closest("[data-open-archive]");
+    if (open) { fill(open.dataset.openArchive); archive.showModal(); return; }
+    const clip = e.target.closest("[data-clip]");
+    if (clip) {
+      const name = clip.dataset.clip;
+      cinema.setAttribute("aria-label", clips[name]);
+      video.poster = `assets/clips/${name}.webp`;
+      video.src = `assets/clips/${name}.mp4`;
+      cinema.showModal();
+      video.play().catch(() => {});
+      return;
+    }
+    const photo = e.target.closest("[data-photo]");
+    if (photo && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
+      e.preventDefault();
+      openPhoto(Number(photo.dataset.photo), archive.contains(photo) ? current : null);
+    }
+  });
+
+  /* ---------- Header ---------- */
+
+  const nav = $("#site-nav");
+  const toggle = $(".menu-toggle");
+  const menu = (open) => { nav.classList.toggle("open", open); toggle.setAttribute("aria-expanded", open); };
+  toggle.addEventListener("click", () => menu(!nav.classList.contains("open")));
+  nav.addEventListener("click", () => menu(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && nav.classList.contains("open")) { menu(false); toggle.focus(); }
+  });
+  document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".site-header")) menu(false); });
+
+  let paused = false;
+  const motionButton = $("[data-motion]");
+  if (!animate) motionButton.hidden = true;
+  motionButton.addEventListener("click", () => {
+    paused = !paused;
+    root.classList.toggle("paused", paused);
+    motionButton.setAttribute("aria-pressed", paused);
+    $("use", motionButton).setAttribute("href", paused ? "#i-play" : "#i-pause");
+  });
+
+  /* ---------- Words ---------- */
+
+  let count = 0;
+  const split = (node) => {
+    for (const child of [...node.childNodes]) {
+      if (child.nodeType === 3) {
+        const out = document.createDocumentFragment();
+        for (const part of child.textContent.split(/(\s+)/)) {
+          if (!part.trim()) { if (part) out.append(" "); continue; }
+          const s = document.createElement("span");
+          s.className = "w";
+          s.style.setProperty("--i", count++);
+          s.textContent = part;
+          out.append(s);
+        }
+        child.replaceWith(out);
+      } else if (child.matches?.("svg")) {
+        child.classList.add("w");
+        child.style.setProperty("--i", count++);
+      } else if (child.nodeType === 1 && child.tagName !== "BR") split(child);
+    }
+  };
+  const seen = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target); }
+  }, { threshold: 0.3 });
+  if (animate) {
+    $$("[data-words]").forEach((el) => { if (late && el.closest(".hero")) return; count = 0; split(el); if (!el.closest(".vision")) seen.observe(el); });
+    $$(".fan, .steps, .slides, .statement, .art-stack, .tickets").forEach((el) => seen.observe(el));
+  }
+
+  /* ---------- Marquees ---------- */
+
+  $$("[data-marquee]").forEach((m) => {
+    m.style.setProperty("--t", `${m.dataset.marquee}s`);
+    if (!animate) return;
+    const first = $("ul", m);
+    for (let i = 0; i < 2; i++) { const copy = first.cloneNode(true); copy.setAttribute("aria-hidden", "true"); m.append(copy); }
+  });
+  $$(".wheel li").forEach((li, i) => li.style.setProperty("--i", i));
+
+  /* ---------- Staircase ---------- */
+
+  const stairs = $$("[data-steps] a");
+  let first = 0;
+  $$("[data-step-dir]").forEach((b) => b.addEventListener("click", () => {
+    first = (first + Number(b.dataset.stepDir) + stairs.length) % stairs.length;
+    stairs.forEach((a, i) => a.style.setProperty("--k", (i - first + stairs.length) % stairs.length));
+  }));
+
+  /* ---------- Slides ---------- */
+
+  const slides = $$(".slides > img");
+  const picks = $$(".slide-picks button");
+  const slideClips = ["stage", "voices", "hands", "word"];
+  let slide = 0;
+  const goTo = (n) => {
+    n = (n + slides.length) % slides.length;
+    if (n === slide) return;
+    slides.forEach((s) => s.classList.remove("was"));
+    slides[slide].classList.replace("on", "was");
+    slides[n].classList.add("on");
+    picks[slide].removeAttribute("aria-current");
+    picks[n].setAttribute("aria-current", "true");
+    slide = n;
+    $(".slide-watch").dataset.clip = slideClips[n];
+  };
+  picks.forEach((p, i) => p.addEventListener("click", () => goTo(i)));
+  $$("[data-slide]").forEach((b) => b.addEventListener("click", () => goTo(slide + Number(b.dataset.slide))));
+
+  /* ---------- Albums rail ---------- */
+
+  const rail = $(".rail");
+  rail.append(...albums.map((a) => {
+    const b = document.createElement("button");
+    b.className = "album";
+    b.type = "button";
+    b.dataset.openArchive = a.key;
+    const frame = document.createElement("span");
+    frame.append(picture(tile(a.cover)));
+    const name = document.createElement("strong");
+    name.textContent = a.name;
+    const size = document.createElement("small");
+    size.textContent = `${a.ids.length} photos`;
+    b.append(frame, name, size);
+    return b;
+  }));
+  const bar = $(".progress span");
+  const railButtons = $$("[data-rail]");
+  const railState = () => {
+    const max = rail.scrollWidth - rail.clientWidth;
+    const seenPart = rail.clientWidth / rail.scrollWidth;
+    const p = max > 0 ? rail.scrollLeft / max : 1;
+    bar.style.transform = `scaleX(${seenPart + (1 - seenPart) * p})`;
+    railButtons[0].disabled = rail.scrollLeft < 4;
+    railButtons[1].disabled = rail.scrollLeft > max - 4;
+  };
+  rail.addEventListener("scroll", railState, { passive: true });
+  railButtons.forEach((b) => b.addEventListener("click", () => rail.scrollBy({ left: Number(b.dataset.rail) * rail.clientWidth * 0.6, behavior: animate ? "smooth" : "auto" })));
+
+  /* ---------- Folder ---------- */
+
+  const places = {
+    field: [345, 346, 341, 351, 344, 349],
+    hall: [375, 500, 434, 525, 508, 493],
+  };
+  const cards = $$(".deck .card");
+  const photoCards = cards.filter((c) => c.dataset.photo);
+  const folderButtons = $$("[data-place]");
+  $(".folder").addEventListener("focusin", (e) => {
+    if (!animate || $(".stage").classList.contains("filed")) return;
+    const box = $(".unfold").getBoundingClientRect();
+    scrollTo({ top: scrollY + box.bottom - innerHeight, behavior: "instant" });
+  });
+  folderButtons.forEach((b) => b.addEventListener("click", () => {
+    if (b.getAttribute("aria-pressed") === "true") return;
+    folderButtons.forEach((x) => x.setAttribute("aria-pressed", x === b));
+    places[b.dataset.place].forEach((id, i) => {
+      const card = photoCards[i];
+      const img = $("img", card);
+      card.href = src(id);
+      card.dataset.photo = id;
+      img.alt = describe(id);
+      img.src = tile(id);
+      if (animate) img.animate([{ opacity: 0, filter: "blur(12px)", transform: "scale(1.08)" }, { opacity: 1, filter: "none", transform: "none" }], { duration: 550, delay: i * 45, easing: "cubic-bezier(.16,1,.3,1)", fill: "backwards" });
+    });
+  }));
+
+  /* ---------- Wall and waves ---------- */
+
+  const wall = $(".wall");
+  const faces = [364, 481, 512, 403, 357, 352, 547, 0, 529, 495, 422, 485, 540, 551, 402];
+  wall.append(...faces.map((id, i) => {
+    const a = document.createElement("a");
+    a.className = "tile";
+    a.dataset.col = i % 5;
+    if (!id) { a.classList.add("hole"); return a; }
+    a.href = src(id);
+    a.dataset.photo = id;
+    a.append(picture(tile(id), describe(id)));
+    return a;
+  }));
+
+  const strips = [
+    [351, 346, 434, 353, 508, 403, 341, 500, 364, 547, 375, 524, 345],
+    [481, 529, 493, 349, 525, 422, 352, 506, 426, 357, 414, 537, 495],
+  ];
+  const waves = $$("[data-wave]").map((el, n) => {
+    const ids = strips[n];
+    const items = [...ids, ...ids].map((id) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.tabIndex = -1; // the same photos are reachable in the albums
+      b.dataset.photo = id;
+      b.append(picture(tile(id)));
+      return b;
+    });
+    el.append(...items);
+    return { el, items, dir: Number(el.dataset.wave), shift: 0, live: !animate, hover: false };
+  });
+  waves.forEach((w) => {
+    w.el.addEventListener("pointerenter", () => { w.hover = true; });
+    w.el.addEventListener("pointerleave", () => { w.hover = false; });
+    new IntersectionObserver(([e]) => { w.live = e.isIntersecting; wake(); }).observe(w.el);
+  });
+  const placeWave = (w) => {
+    const s = w.size;
+    const step = s * 1.42;
+    const total = step * w.items.length;
+    w.items.forEach((item, i) => {
+      const x = ((i * step + w.shift) % total + total) % total - step;
+      const y = (Math.sin((x / w.width) * Math.PI * 2.6 + (w.dir > 0 ? 0.4 : 3.1)) + 1) * s * 0.5;
+      item.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
+    });
+  };
+
+  /* ---------- Falling icons ---------- */
+
+  const band = $(".band");
+  const dropBox = $(".drop");
+  const dropIcons = ["flame", "tent", "music", "drum", "mic", "book-open", "heart", "trees", "guitar", "piano", "sun", "church", "notebook-pen"];
+  const balls = dropIcons.map((name) => {
+    const i = document.createElement("i");
+    i.innerHTML = `<svg class="icon"><use href="#i-${name}"/></svg>`;
+    dropBox.append(i);
+    return { el: i, x: 0, y: 0, vx: 0, vy: 0, r: 30, a: 0 };
+  });
+  let dropLive = false, dropStarted = false, still = 0;
+  const layDrop = () => {
+    const W = band.clientWidth, H = band.clientHeight;
+    const r = Math.max(24, Math.min(38, W * 0.029));
+    balls.forEach((b, i) => {
+      b.r = r;
+      b.el.style.setProperty("--d", `${r * 2}px`);
+      if (!dropStarted) {
+        if (animate) { b.x = r + (W - 2 * r) * ((i * 0.37 + 0.06) % 1); b.y = -r * 2 - i * r * 1.9; b.vx = (i % 2 ? 1 : -1) * 60; }
+        else { const per = Math.floor(W / (r * 2.3)); b.x = r * 1.3 + (i % per) * r * 2.3; b.y = H - r - Math.floor(i / per) * r * 2.1; }
+      }
+      b.x = Math.min(Math.max(b.x, r), W - r);
+      b.y = Math.min(b.y, H - r);
+      paint(b);
+    });
+    still = 0;
+  };
+  const paint = (b) => { b.el.style.transform = `translate3d(${(b.x - b.r).toFixed(1)}px,${(b.y - b.r).toFixed(1)}px,0) rotate(${b.a.toFixed(2)}rad)`; };
+  const stepDrop = (dt) => {
+    const W = band.clientWidth, H = band.clientHeight;
+    let energy = 0;
+    for (const b of balls) {
+      b.vy += 2100 * dt;
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.5; }
+      if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * 0.5; }
+      if (b.y > H - b.r) { b.y = H - b.r; b.vy = b.vy > 90 ? -b.vy * 0.42 : 0; b.vx *= 0.97; }
+    }
+    for (let n = 0; n < 3; n++) for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) {
+      const a = balls[i], b = balls[j];
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, gap = a.r + b.r - d;
+      if (gap <= 0) continue;
+      const nx = dx / d, ny = dy / d;
+      a.x -= nx * gap / 2; a.y -= ny * gap / 2; b.x += nx * gap / 2; b.y += ny * gap / 2;
+      const v = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+      if (v < 0) { const k = v * 0.68; a.vx += k * nx; a.vy += k * ny; b.vx -= k * nx; b.vy -= k * ny; }
+    }
+    for (const b of balls) {
+      b.x = Math.min(Math.max(b.x, b.r), W - b.r); b.y = Math.min(b.y, H - b.r);
+      b.a += (b.vx / b.r) * dt; energy += Math.abs(b.vx) + (b.y < H - b.r - 1 ? Math.abs(b.vy) : 0);
+      paint(b);
+    }
+    still = energy < 60 ? still + 1 : 0;
+  };
+  band.addEventListener("pointermove", (e) => {
+    if (!animate || paused || !dropStarted) return;
+    const box = band.getBoundingClientRect();
+    const x = e.clientX - box.left, y = e.clientY - box.top;
+    for (const b of balls) {
+      const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy);
+      if (d < b.r * 1.9) { b.vx += (dx / (d || 1)) * 260; b.vy -= 240; still = 0; }
+    }
+    wake();
+  });
+  new IntersectionObserver(([e]) => {
+    dropLive = e.isIntersecting;
+    if (dropLive && !dropStarted) { dropStarted = true; }
+    wake();
+  }, { threshold: 0.35 }).observe(band);
+
+  /* ---------- Scroll scenes ---------- */
+
+  const fan = $(".fan");
+  const unfold = $(".unfold");
+  const stage = $(".stage");
+  const statement = $(".statement");
+  const folder = $(".folder");
+  const deckTag = $(".deck .tag");
+  const zoom = $(".zoom");
+  const centre = $(".centre");
+  const plaque = $(".plaque");
+  const tiles = $$(".tile");
+  const clamp = (v) => Math.min(1, Math.max(0, v));
+  const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+  const part = (p, a, b) => ease(clamp((p - a) / (b - a)));
+  const mix = (a, b, t) => a + (b - a) * t;
+  const slots = [[0, 1], [0, 0], [0, 0], [1, 0], [2, 0], [1, 1], [2, 1]]; // folder cell for each card
+  let m = {};
+
+  const measure = () => {
+    waves.forEach((w) => { w.size = w.items[0].offsetWidth; w.width = w.el.clientWidth; placeWave(w); });
+    layDrop();
+    railState();
+    if (!animate) return;
+    const vw = root.clientWidth, vh = stage.clientHeight, small = vw <= 760;
+    const gutter = parseFloat(getComputedStyle($(".bar")).marginLeft) || 20;
+    const W = Math.min(vw - 2 * gutter, 1280), left = (vw - W) / 2, right = left + W;
+    const headroom = small ? 78 : 92;
+    // staircase
+    const cw = Math.min(W / (small ? 3.1 : 5.6), (vh - headroom) * (small ? 0.3 : 0.37));
+    const ch = cw * 1.25;
+    const sx = (W - cw) / 6, fall = (vh - headroom - ch + (small ? -20 : ch * 0.08)) / 6;
+    const sy = Math.min(fall, ch * 0.74), top = headroom + (fall - sy) * 3;
+    // pile above the statement
+    const pw = Math.min(cw, vh * 0.26), px = vw / 2 - pw / 2, py = vh * 0.5 - pw * 1.25;
+    // folder
+    const gap = small ? 8 : 18;
+    let gw = small ? W : W * 0.47;
+    const tabs = 110, room = vh - headroom - tabs - (small ? 190 : 40);
+    gw = Math.min(gw, ((room - gap) / 2 / 1.25) * 3 + 2 * gap);
+    const c = (gw - 2 * gap) / 3;
+    const gridH = c * 2.5 + gap;
+    const gx = small ? (vw - gw) / 2 : right - gw;
+    const gy = small ? (vh - gridH - 24 + Math.min(vh - gridH - 24, headroom + 160 + tabs)) / 2 : headroom + tabs + Math.max(0, (vh - headroom - tabs - gridH - 40) / 2) - 18;
+    stage.style.setProperty("--cw", `${cw}px`);
+    folder.style.width = `${gw + (small ? 12 : 28)}px`;
+    folder.style.left = `${gx - (small ? 6 : 14)}px`;
+    folder.style.top = `${gy - tabs + 26}px`;
+    const n = cards.length;
+    m.cards = cards.map((_, i) => ({
+      pile: { x: px + (i - n / 2) * 4, y: py + (n - i) * 3, s: pw / cw, r: -21 + i * 6 },
+      stair: { x: left + sx * i, y: top + sy * i, s: 1, r: 0 },
+      cell: { x: gx + slots[i][0] * (c + gap), y: gy + slots[i][1] * (c * 1.25 + gap), s: c / cw, r: 0 },
+    }));
+    m.tag = { x: left + sx * 4 + cw * 0.35, y: top + sy * 4 - 44 };
+    m.unfoldTop = unfold.offsetTop; m.unfoldRun = unfold.offsetHeight - vh; m.vh = vh; m.vw = vw;
+    // zoom
+    const cols = small ? 3 : 5, g = Math.max(10, Math.min(22, vw * 0.015));
+    wall.style.setProperty("--cols", cols);
+    tiles.forEach((t) => { t.style.display = small && (t.dataset.col === "0" || t.dataset.col === "4") ? "none" : ""; });
+    const th = (vh - headroom - 2 * g) / 3;
+    const wallW = Math.min(th * 0.82 * cols + g * (cols - 1), vw - 2 * gutter);
+    wall.style.setProperty("--wall-w", `${wallW}px`);
+    const tw = (wallW - g * (cols - 1)) / cols;
+    const ew = tw * (small ? 1.6 : 1.36), eh = (tw / 0.82) * (small ? 1.5 : 1.3);
+    const bw = Math.min(vw - 2 * gutter * (small ? 1 : 0.5), 1500), bh = Math.min(vh - headroom - 24, small ? vh * 0.72 : bw / 1.55);
+    const zs = $(".zoom-stage").style;
+    zs.setProperty("--big-w", `${bw}px`); zs.setProperty("--big-h", `${bh}px`);
+    zs.setProperty("--end-w", `${ew}px`); zs.setProperty("--end-h", `${eh}px`);
+    // where the face sits in the cropped banner, so the picture closes in on it
+    const ratio = 1.6, shown = bw / bh, fx = shown >= ratio ? 0.64 : 0.5 + 0.14 * (ratio / shown);
+    m.zoom = { bw, bh, ew, eh, fx: Math.min(0.8, fx) };
+    $("img", centre).style.objectPosition = small ? "66% 40%" : "";
+    if (small) m.zoom.fx = 0.5;
+    m.zoomTop = zoom.offsetTop + zoom.offsetParent.offsetTop * 0; m.zoomRun = zoom.offsetHeight - vh;
+    m.zoomTop = zoom.getBoundingClientRect().top + scrollY;
+    m.unfoldTop = unfold.getBoundingClientRect().top + scrollY;
+  };
+
+  let smooth = { u: -1, z: -1 };
+  const drawUnfold = (p) => {
+    const a = part(p, 0.1, 0.4), b = part(p, 0.56, 0.8);
+    cards.forEach((card, i) => {
+      const k = m.cards[i];
+      const lag = i * 0.012;
+      const a1 = part(p, 0.1 + lag, 0.36 + lag), b1 = part(p, 0.56 + lag, 0.77 + lag);
+      const v = {};
+      for (const key of ["x", "y", "s", "r"]) v[key] = mix(mix(k.pile[key], k.stair[key], a1), k.cell[key], b1);
+      card.style.transform = `translate3d(${v.x.toFixed(1)}px,${v.y.toFixed(1)}px,0) rotate(${v.r.toFixed(2)}deg) scale(${v.s.toFixed(4)})`;
+      card.style.zIndex = i + 1;
+      if (i === 1) { card.style.opacity = 1 - clamp(b1 * 1.8); card.style.visibility = b1 > 0.9 ? "hidden" : ""; }
+    });
+    statement.style.transform = `translateY(${(-a * m.vh * 0.62).toFixed(1)}px)`;
+    statement.style.opacity = 1 - clamp(a * 1.7);
+    statement.style.visibility = a > 0.95 ? "hidden" : "";
+    deckTag.style.translate = `${m.tag.x}px ${m.tag.y}px`;
+    deckTag.classList.toggle("up", a > 0.97 && b < 0.04);
+    const filed = b > 0.82;
+    if (filed !== stage.classList.contains("filed")) {
+      stage.classList.toggle("filed", filed);
+      $(".vision h2").classList.toggle("in", filed);
+    }
+  };
+  const drawZoom = (p) => {
+    const z = m.zoom, t = part(p, 0.12, 0.78);
+    const w = mix(z.bw, z.ew, t), h = mix(z.bh, z.eh, t);
+    const s = Math.max(h / z.bh, w / z.bw);
+    const insetX = z.bw - w / s, fx = mix(0.5, z.fx, t);
+    const l = Math.min(Math.max(fx * z.bw - w / s / 2, 0), insetX), r = insetX - l;
+    const spare = z.bh - h / s, top = spare * 0.38, drop = -((top + h / s / 2) - z.bh / 2) * s;
+    const shift = -((l + w / s / 2) - z.bw / 2) * s;
+    centre.style.clipPath = `inset(${top.toFixed(1)}px ${r.toFixed(1)}px ${(spare - top).toFixed(1)}px ${l.toFixed(1)}px round ${(26 / s).toFixed(1)}px)`;
+    centre.style.transform = `translate(${shift.toFixed(1)}px,${drop.toFixed(1)}px) scale(${s.toFixed(4)})`;
+    tiles.forEach((tile) => {
+      const c = Number(tile.dataset.col), far = Math.abs(c - 2);
+      const o = part(p, 0.3 + far * 0.05, 0.72 + far * 0.05);
+      tile.style.setProperty("--o", o.toFixed(3));
+      tile.style.setProperty("--k", mix(0.72, 1, o).toFixed(3));
+      tile.style.setProperty("--ty", `${((far === 1 ? -1.6 : far === 2 ? 1 : -2.4) * 8).toFixed(1)}px`);
+    });
+    plaque.classList.toggle("in", p > 0.8);
+  };
+
+  let running = false, last = 0;
+  const wake = () => { if (!running) { running = true; last = performance.now(); requestAnimationFrame(tick); } };
+  const tick = (now) => {
+    const dt = Math.min(0.032, (now - last) / 1000);
+    last = now;
+    let busy = false;
+    if (animate && m.cards) {
+      const y = scrollY;
+      fan.style.setProperty("--spread", (1 - clamp(y / m.vh) * 0.28).toFixed(3));
+      const goals = { u: clamp((y - m.unfoldTop) / m.unfoldRun), z: clamp((y - m.zoomTop) / m.zoomRun) };
+      for (const key of ["u", "z"]) {
+        const before = smooth[key];
+        if (before === goals[key]) continue;
+        const next = before < 0 ? goals[key] : mix(before, goals[key], 1 - Math.exp(-dt * 11));
+        smooth[key] = Math.abs(next - goals[key]) < 0.0004 ? goals[key] : next;
+        (key === "u" ? drawUnfold : drawZoom)(smooth[key]);
+        if (smooth[key] !== goals[key]) busy = true;
+      }
+      if (!paused) {
+        for (const w of waves) if (w.live) { if (!w.hover) { w.shift += w.dir * dt * 34; placeWave(w); } busy = true; }
+        if (dropLive && dropStarted && still < 40) { stepDrop(dt); busy = true; }
+      }
+    }
+    if (busy) requestAnimationFrame(tick); else running = false;
+  };
+  addEventListener("scroll", wake, { passive: true });
+  motionButton.addEventListener("click", wake);
+
+  /* ---------- Opening hand of cards ---------- */
+
+  if (animate && !late) {
+    const fanCards = $$("img", fan);
+    const lead = fanCards[fanCards.length - 1];
+    const rest = getComputedStyle;
+    fanCards.forEach((card) => {
+      const end = rest(card).transform;
+      const from = card === lead
+        ? [{ transform: "translate(0, 70vh) rotate(-24deg)", opacity: 1, offset: 0 }, { transform: "translate(0, 4%) rotate(-8deg)", opacity: 1, offset: 0.52, easing: "cubic-bezier(.16,1,.3,1)" }, { transform: end, opacity: 1, offset: 1 }]
+        : [{ transform: "translate(0, 4%) rotate(-8deg)", opacity: 0, offset: 0 }, { transform: "translate(0, 4%) rotate(-8deg)", opacity: 0, offset: 0.515 }, { transform: "translate(0, 4%) rotate(-8deg)", opacity: 1, offset: 0.52, easing: "cubic-bezier(.16,1,.3,1)" }, { transform: end, opacity: 1, offset: 1 }];
+      card.animate(from, { duration: 1900, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" });
+    });
+  }
+
+  const refresh = () => { smooth = { u: -1, z: -1 }; measure(); wake(); };
+  let width = 0;
+  addEventListener("resize", () => {
+    // ignore the height-only resizes phones fire when the address bar slides away
+    if (innerWidth === width && matchMedia("(pointer: coarse)").matches) return;
+    width = innerWidth;
+    refresh();
+  });
+  width = innerWidth;
+  refresh();
+  addEventListener("load", refresh);
+  document.fonts?.ready.then(refresh);
+  ready = true;
+})();
