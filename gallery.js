@@ -5,7 +5,10 @@
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   // Older phone browsers can't lay out the scroll scenes, so they get the still version of the page.
   const modern = !!window.CSS && CSS.supports("translate", "1px") && CSS.supports("height", "1svh") && CSS.supports("overflow", "clip");
-  const animate = modern && !reduced.matches;
+  // index.html?still opens a light version with no movement or blur, for phones that struggle.
+  const still = new URLSearchParams(location.search).has("still");
+  if (still) root.classList.add("still");
+  const animate = modern && !reduced.matches && !still;
   if (animate) root.classList.add("motion");
   // On a slow connection the opening is already on screen by now, so don't hide it again to animate it.
   const late = performance.now() > 2500;
@@ -355,7 +358,7 @@
     dropBox.append(i);
     return { el: i, x: 0, y: 0, vx: 0, vy: 0, r: 30, a: 0 };
   });
-  let dropLive = false, dropStarted = false, still = 0;
+  let dropLive = false, dropStarted = false, settled = 0;
   const layDrop = () => {
     const W = band.clientWidth, H = band.clientHeight;
     const r = Math.max(24, Math.min(38, W * 0.029));
@@ -370,7 +373,7 @@
       b.y = Math.min(b.y, H - r);
       paint(b);
     });
-    still = 0;
+    settled = 0;
   };
   const paint = (b) => { b.el.style.transform = `translate3d(${(b.x - b.r).toFixed(1)}px,${(b.y - b.r).toFixed(1)}px,0) rotate(${b.a.toFixed(2)}rad)`; };
   const stepDrop = (dt) => {
@@ -397,7 +400,7 @@
       b.a += (b.vx / b.r) * dt; energy += Math.abs(b.vx) + (b.y < H - b.r - 1 ? Math.abs(b.vy) : 0);
       paint(b);
     }
-    still = energy < 60 ? still + 1 : 0;
+    settled = energy < 60 ? settled + 1 : 0;
   };
   band.addEventListener("pointermove", (e) => {
     if (!animate || paused || !dropStarted) return;
@@ -405,7 +408,7 @@
     const x = e.clientX - box.left, y = e.clientY - box.top;
     for (const b of balls) {
       const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy);
-      if (d < b.r * 1.9) { b.vx += (dx / (d || 1)) * 260; b.vy -= 240; still = 0; }
+      if (d < b.r * 1.9) { b.vx += (dx / (d || 1)) * 260; b.vy -= 240; settled = 0; }
     }
     wake();
   });
@@ -558,7 +561,7 @@
       }
       if (!paused) {
         for (const w of waves) if (w.live) { if (!w.hover) { w.shift += w.dir * dt * 34; placeWave(w); } busy = true; }
-        if (dropLive && dropStarted && still < 40) { stepDrop(dt); busy = true; }
+        if (dropLive && dropStarted && settled < 40) { stepDrop(dt); busy = true; }
       }
     }
     if (busy) requestAnimationFrame(tick); else running = false;

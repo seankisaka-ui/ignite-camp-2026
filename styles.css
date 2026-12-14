@@ -453,6 +453,11 @@ dialog::backdrop { background: #1a1113c7; }
   .show .tag { display: none; }
 }
 
+/* Light version: no movement, no blur */
+html:not(.motion) .marquee { overflow-x: auto; }
+html:not(.motion) .marquee ul { animation: none; }
+.still .folds { display: none; }
+
 /* Phones without <dialog> support */
 dialog:not([open]) { display: none; }
 .plain-dialog { position: fixed; z-index: 50; top: 0; right: 0; bottom: 0; left: 0; margin: auto; padding: 0; border: 0; box-shadow: 0 0 0 100vmax #171315b3; }
