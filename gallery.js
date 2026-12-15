@@ -82,13 +82,31 @@
     $("form", d).addEventListener("submit", (e) => { e.preventDefault(); d.close(); });
   });
 
+  const photoDownload = (id, showLabel = false) => {
+    const link = document.createElement("a");
+    link.className = "photo-download";
+    link.setAttribute("aria-label", "Download JPEG");
+    link.title = "Download JPEG";
+    link.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>';
+    if (showLabel) link.append("Download JPEG");
+    setDownloadPhoto(link, id);
+    return link;
+  };
+  const setDownloadPhoto = (link, id) => {
+    link.href = src(id).replace(/\.webp$/, ".jpg");
+    link.download = link.href.split("/").pop();
+  };
+
   const viewer = $(".viewer");
   const viewerImage = $(".viewer-image");
+  const viewerDownload = photoDownload(photos[0], true);
+  $(".viewer-bar form").before(viewerDownload);
   let list = photos;
   let at = 0;
   const show = (i) => {
     at = (i + list.length) % list.length;
     viewerImage.src = src(list[at]);
+    setDownloadPhoto(viewerDownload, list[at]);
     viewerImage.alt = describe(list[at]);
     $(".viewer-bar p").textContent = describe(list[at]);
     picture(src(list[(at + 1) % list.length]), "", false);
@@ -128,7 +146,10 @@
       a.href = src(id);
       a.dataset.photo = id;
       a.append(picture(src(id, true), describe(id)));
-      return a;
+      const item = document.createElement("div");
+      item.className = "archive-photo";
+      item.append(a, photoDownload(id));
+      return item;
     }));
     archive.scrollTop = 0;
   };
@@ -216,7 +237,7 @@
   }, { threshold: 0.3 });
   if (animate) {
     $$("[data-words]").forEach((el) => { if (late && el.closest(".hero")) return; count = 0; split(el); if (!el.closest(".vision")) seen.observe(el); });
-    $$(".fan, .steps, .slides, .statement, .art-stack, .tickets").forEach((el) => seen.observe(el));
+    $$(".fan, .steps, .slides, .statement, .art-stack").forEach((el) => seen.observe(el));
   }
 
   /* ---------- Marquees ---------- */
@@ -522,77 +543,6 @@
     });
   };
 
-  /* ---------- Falling icons ---------- */
-
-  const band = $(".band");
-  const dropBox = $(".drop");
-  const dropIcons = ["flame", "tent", "music", "drum", "mic", "book-open", "heart", "trees", "guitar", "piano", "sun", "church", "notebook-pen"];
-  const balls = dropIcons.map((name) => {
-    const i = document.createElement("i");
-    i.innerHTML = `<svg class="icon"><use href="#i-${name}"/></svg>`;
-    dropBox.append(i);
-    return { el: i, x: 0, y: 0, vx: 0, vy: 0, r: 30, a: 0 };
-  });
-  let dropLive = false, dropStarted = false, settled = 0;
-  const layDrop = () => {
-    const W = band.clientWidth, H = band.clientHeight;
-    const r = Math.max(24, Math.min(38, W * 0.029));
-    balls.forEach((b, i) => {
-      b.r = r;
-      b.el.style.setProperty("--d", `${r * 2}px`);
-      if (!dropStarted) {
-        if (animate) { b.x = r + (W - 2 * r) * ((i * 0.37 + 0.06) % 1); b.y = -r * 2 - i * r * 1.9; b.vx = (i % 2 ? 1 : -1) * 60; }
-        else { const per = Math.floor(W / (r * 2.3)); b.x = r * 1.3 + (i % per) * r * 2.3; b.y = H - r - Math.floor(i / per) * r * 2.1; }
-      }
-      b.x = Math.min(Math.max(b.x, r), W - r);
-      b.y = Math.min(b.y, H - r);
-      paint(b);
-    });
-    settled = 0;
-  };
-  const paint = (b) => { b.el.style.transform = `translate3d(${(b.x - b.r).toFixed(1)}px,${(b.y - b.r).toFixed(1)}px,0) rotate(${b.a.toFixed(2)}rad)`; };
-  const stepDrop = (dt) => {
-    const W = band.clientWidth, H = band.clientHeight;
-    let energy = 0;
-    for (const b of balls) {
-      b.vy += 2100 * dt;
-      b.x += b.vx * dt; b.y += b.vy * dt;
-      if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.5; }
-      if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * 0.5; }
-      if (b.y > H - b.r) { b.y = H - b.r; b.vy = b.vy > 90 ? -b.vy * 0.42 : 0; b.vx *= 0.97; }
-    }
-    for (let n = 0; n < 3; n++) for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) {
-      const a = balls[i], b = balls[j];
-      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, gap = a.r + b.r - d;
-      if (gap <= 0) continue;
-      const nx = dx / d, ny = dy / d;
-      a.x -= nx * gap / 2; a.y -= ny * gap / 2; b.x += nx * gap / 2; b.y += ny * gap / 2;
-      const v = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
-      if (v < 0) { const k = v * 0.68; a.vx += k * nx; a.vy += k * ny; b.vx -= k * nx; b.vy -= k * ny; }
-    }
-    for (const b of balls) {
-      b.x = Math.min(Math.max(b.x, b.r), W - b.r); b.y = Math.min(b.y, H - b.r);
-      b.a += (b.vx / b.r) * dt; energy += Math.abs(b.vx) + (b.y < H - b.r - 1 ? Math.abs(b.vy) : 0);
-      paint(b);
-    }
-    settled = energy < 60 ? settled + 1 : 0;
-  };
-  band.addEventListener("pointermove", (e) => {
-    if (!animate || paused || !dropStarted) return;
-    const box = band.getBoundingClientRect();
-    const x = e.clientX - box.left, y = e.clientY - box.top;
-    for (const b of balls) {
-      const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy);
-      if (d < b.r * 1.9) { b.vx += (dx / (d || 1)) * 260; b.vy -= 240; settled = 0; }
-    }
-    wake();
-  });
-  new IntersectionObserver(([e]) => {
-    dropLive = e.isIntersecting;
-    if (dropLive && !dropStarted) { dropStarted = true; }
-    wake();
-  }, { threshold: 0.35 }).observe(band);
-
   /* ---------- Scroll scenes ---------- */
 
   const fan = $(".fan");
@@ -612,7 +562,6 @@
 
   const measure = () => {
     waves.forEach((w) => { w.size = w.items[0].offsetWidth; w.width = w.el.clientWidth; placeWave(w); });
-    layDrop();
     railState();
     cardW = dayCards[0].offsetWidth;
     drawRing();
@@ -736,7 +685,6 @@
       }
       if (!paused) {
         for (const w of waves) if (w.live) { if (!w.hover) { w.shift += w.dir * dt * 34; placeWave(w); } busy = true; }
-        if (dropLive && dropStarted && settled < 40) { stepDrop(dt); busy = true; }
       }
     }
     if (busy) requestAnimationFrame(tick); else running = false;
