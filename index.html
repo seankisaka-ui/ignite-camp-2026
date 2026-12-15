@@ -11,9 +11,9 @@
   <meta property="og:image" content="https://seankisaka-ui.github.io/ignite-camp-2026/assets/wide/506.webp">
   <link rel="icon" href="assets/campfire.webp">
   <link rel="preload" href="assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=11">
+  <link rel="stylesheet" href="styles.css?v=13">
   <script>document.documentElement.classList.add("js")</script>
-  <script src="gallery.js?v=11" defer></script>
+  <script src="gallery.js?v=12" defer></script>
 </head>
 <body>
   <svg width="0" height="0" class="sprite" aria-hidden="true" focusable="false"><defs>
@@ -56,6 +56,7 @@
       <nav id="site-nav" aria-label="Main">
         <a href="#day-one">Day 1</a>
         <a href="#worship">Worship</a>
+        <a href="#days">Days</a>
         <a href="#albums">Albums</a>
         <a href="#faces">Faces</a>
         <a href="#fee">Dates and fee</a>
@@ -240,12 +241,26 @@
       </div>
     </section>
 
+    <section class="days" id="days" aria-labelledby="days-title">
+      <div class="days-copy">
+        <h2 id="days-title" data-words>Pick a day</h2>
+        <p>Swipe the cards or tap a date, then open the photos from that day.</p>
+      </div>
+      <div class="ring" role="group" aria-label="Camp days"></div>
+      <div class="week" role="group" aria-label="Dates"></div>
+      <div class="day-open">
+        <p class="sr" aria-live="polite"></p>
+        <button class="pill" type="button" data-open-archive="day-two">See Day 2 photos</button>
+        <p class="day-none" hidden></p>
+      </div>
+    </section>
+
     <section class="albums wrap" id="albums" aria-labelledby="albums-title">
       <div class="albums-copy">
-        <h2 id="albums-title" data-words>Seven albums <br>from Day 1</h2>
-        <p>The whole day, sorted by what was happening. Pick an album to open its photos.</p>
+        <h2 id="albums-title" data-words>Camp photo albums</h2>
+        <p>Explore Day 1 by activity or open the Day 2 photo album.</p>
       </div>
-      <button class="pill pill-fire albums-all" type="button" data-open-archive="all">See all photos</button>
+      <button class="pill pill-fire albums-all" type="button" data-open-archive="day-two">See Day 2 photos</button>
       <div class="rail" tabindex="0" role="group" aria-label="Albums"></div>
       <div class="rail-controls">
         <button class="round" type="button" data-rail="-1" aria-label="Previous albums"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"/></svg></button>
@@ -316,6 +331,7 @@
       <ul>
         <li><a href="#day-one">Day 1</a></li>
         <li><a href="#worship">Worship</a></li>
+        <li><a href="#days">Days</a></li>
         <li><a href="#albums">Albums</a></li>
         <li><a href="#faces">Faces</a></li>
       </ul>
@@ -356,3 +372,4 @@
   </dialog>
 </body>
 </html>
+

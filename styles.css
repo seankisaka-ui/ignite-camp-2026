@@ -54,7 +54,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .skip { position: fixed; z-index: 60; top: .6rem; left: .6rem; padding: .7rem 1rem; border-radius: 10px; background: var(--ink); color: var(--white); transform: translateY(-200%); }
 .skip:focus { transform: none; }
 
-h1, h2 { font-weight: 500; letter-spacing: -.04em; line-height: 1.06; text-wrap: balance; }
+h1, h2 { font-weight: 500; letter-spacing: -.06em; word-spacing: .04em; line-height: 1.06; text-wrap: balance; }
 h1 { font-size: clamp(2.7rem, 5.5vw, 5.1rem); }
 h2 { font-size: clamp(2.2rem, 4.3vw, 4rem); }
 h3 { font-size: 1.25rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.25; }
@@ -277,6 +277,31 @@ a.story-art:hover > img { scale: 1.03; }
 .motion .wheel li { animation: turn 12s linear infinite; animation-delay: calc(var(--i) * 2s - 2s); opacity: 0; }
 @keyframes turn { 0% { transform: translateY(76px) scale(.8); opacity: 0; } 4% { transform: translateY(42px) scale(.86); opacity: .28; } 16.6% { transform: translateY(42px) scale(.86); opacity: .28; } 20% { transform: none; opacity: 1; } 33.3% { transform: none; opacity: 1; } 37% { transform: translateY(-42px) scale(.86); opacity: .28; } 50% { transform: translateY(-42px) scale(.86); opacity: .28; } 54%, 100% { transform: translateY(-76px) scale(.8); opacity: 0; } }
 
+/* Ring of days */
+.days { --card: clamp(12rem, min(21vw, 30vh), 18.5rem); margin-top: var(--gap-section); padding-block: clamp(3.5rem, 5vw, 5rem) clamp(3rem, 4.5vw, 4.5rem); background: #ccd3cc; overflow: hidden; overflow: clip; text-align: center; }
+.days-copy { padding-inline: var(--gutter); }
+.days p { color: #474b47; }
+.days-copy p { margin: .8rem auto 0; text-wrap: balance; }
+.ring { position: relative; height: calc(var(--card) * 1.3 + 3.4rem); margin-top: clamp(1.8rem, 3vw, 2.6rem); perspective: calc(var(--card) * 5); perspective-origin: 50% 46%; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+.ring.held-fast, .ring.held-fast .day { cursor: grabbing; }
+.day { position: absolute; left: calc(50% - var(--card) / 2); top: 0; width: var(--card); padding: 0; border: 0; background: none; cursor: inherit; -webkit-tap-highlight-color: transparent; }
+.day:focus-visible { outline: 0; }
+.day:focus-visible .day-face { outline: 3px solid var(--ink); outline-offset: 4px; }
+.day-face { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; height: calc(var(--card) * 1.3); padding: calc(var(--card) * .09); border-radius: calc(var(--card) * .09); overflow: hidden; background: var(--c, var(--panel)); color: var(--white); box-shadow: 0 calc(var(--card) * .09) calc(var(--card) * .13) calc(var(--card) * -.06) #1d271d73; }
+.day-face img { width: calc(100% + var(--card) * .18); max-width: none; height: calc(var(--card) * 1.3); margin: calc(var(--card) * -.09); object-fit: cover; pointer-events: none; }
+.day-face span { font-size: calc(var(--card) * .085); font-weight: 500; letter-spacing: -.02em; }
+.day-face b { margin: 0 0 -.12em -.04em; font-size: calc(var(--card) * .62); font-weight: 500; letter-spacing: -.07em; line-height: .9; }
+.day:nth-child(3) { --c: var(--teal); } .day:nth-child(4) { --c: var(--burgundy); } .day:nth-child(5) { --c: var(--gold); } .day:nth-child(6) { --c: var(--blue); } .day:nth-child(7) { --c: var(--fire-deep); }
+.day:nth-child(5) .day-face { color: var(--ink); }
+.day-name { display: block; margin-top: 1.05rem; font-weight: 500; color: #2b2e2b; }
+.week { display: flex; justify-content: center; gap: .3rem; margin-top: .6rem; padding-inline: .8rem; }
+.week button { display: grid; justify-items: center; align-content: center; width: 3.5rem; min-width: 0; height: 3.7rem; padding: 0; border: 0; border-radius: 16px; background: none; font-size: 1.15rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; transition: background-color .2s, color .2s; }
+.week small { font-size: .8rem; font-weight: 500; }
+.week .empty { color: #4d524d; font-weight: 400; }
+@media (hover: hover) { .week button:hover { background: #bcc5bc; } }
+.week [aria-pressed="true"], .week [aria-pressed="true"]:hover { background: var(--ink); color: var(--white); }
+.day-open { display: grid; place-items: center; min-height: 46px; margin-top: 1.6rem; }
+
 /* Albums */
 .albums { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.4rem 1.4rem; align-items: end; padding-top: calc(var(--gap-section) * 1.05); }
 .albums-all { justify-self: end; }
@@ -373,7 +398,7 @@ dialog { border: 0; padding: 0; color: var(--ink); }
 dialog::backdrop { background: #1a1113c7; }
 .archive { width: min(100% - 1.6rem, 1320px); height: calc(100dvh - 1.6rem); max-width: none; max-height: none; border-radius: 22px; background: var(--paper); overflow-y: auto; overscroll-behavior: contain; }
 .archive-bar { position: sticky; z-index: 3; top: 0; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .6rem; padding: 1.2rem 1.4rem .8rem; background: var(--paper); }
-.archive-bar h2 { font-size: clamp(1.5rem, 2.4vw, 2rem); }
+.archive-bar h2 { font-size: clamp(1.5rem, 2.4vw, 2rem); letter-spacing: -.045em; }
 .chips { grid-column: 1 / -1; display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; padding: 3px; }
 .chips button { flex: none; min-height: 44px; padding: 0 1rem; border: 1px solid var(--line); border-radius: 99px; background: var(--white); font-size: .92rem; font-weight: 500; }
 .chips button:hover { border-color: var(--ink); }
@@ -463,7 +488,7 @@ dialog:not([open]) { display: none; }
 .plain-dialog { position: fixed; z-index: 50; top: 0; right: 0; bottom: 0; left: 0; margin: auto; padding: 0; border: 0; box-shadow: 0 0 0 100vmax #171315b3; }
 
 /* These need the script, so they only show when it runs */
-html:not(.js) :is([data-step-dir], [data-slide], [data-rail], .progress) { display: none; }
+html:not(.js) :is([data-step-dir], [data-slide], [data-rail], .progress, .days) { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

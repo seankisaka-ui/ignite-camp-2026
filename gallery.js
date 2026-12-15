@@ -24,7 +24,19 @@
   // Frame numbers the camera used for videos or that were never exported.
   const missing = new Set([363, 365, ...range(370, 374), ...range(378, 381), ...range(387, 401), 419, 427, 428, 430, 431, 432, 435, 436, 469, 484, 486, 489, 503, 509, 510, 519, 523, 526, 527, 530,
     474, 475, 549]); // the last three are accidental shots of the floor
-  const photos = range(337, 553).filter((id) => !missing.has(id));
+  const dayOne = range(337, 553).filter((id) => !missing.has(id));
+  const dayTwo = [567, 568, 576, 577, 579, 580, 595, 598, 599, 601, 602, 603, 606, 609, 610, 616, 629, 630, 633, 635, 636, 638, 639, 653, 665, 671, 672, 673, 674, 675, 676, 677, 678, 679, 680, 681, 682, 683, 684, 685, 686, 687, 688, 689, 695, 696, 702, 703, 704, 708, 710, 719, 724, 725, 727, 728, 735, 736, 738, 739, 740, 741, 742, 749, 750, 754, 762, 763, 765, 766, 767, 768, 769, 770, 771, 772];
+  // The week of camp. To add a day's photos, list their frame numbers in ids and pick a cover from assets/tiles.
+  const days = [
+    { key: "day-one", name: "Day 1", week: "Sunday", date: 13, cover: 353, ids: dayOne },
+    { key: "day-two", name: "Day 2", week: "Monday", date: 14, cover: 653, ids: dayTwo },
+    { key: "day-three", name: "Day 3", week: "Tuesday", date: 15, ids: [] },
+    { key: "day-four", name: "Day 4", week: "Wednesday", date: 16, ids: [] },
+    { key: "day-five", name: "Day 5", week: "Thursday", date: 17, ids: [] },
+    { key: "day-six", name: "Day 6", week: "Friday", date: 18, ids: [] },
+    { key: "day-seven", name: "Day 7", week: "Saturday", date: 19, ids: [] },
+  ];
+  const photos = days.flatMap((d) => d.ids);
   const albums = [
     { key: "field", name: "Out on the field", cover: 349, has: (n) => n <= 353 },
     { key: "ready", name: "Setting up the hall", cover: 354, has: (n) => n >= 354 && n <= 364 },
@@ -33,10 +45,15 @@
     { key: "greeting", name: "Greeting each other", cover: 456, has: (n) => n >= 437 && n <= 463 },
     { key: "worship", name: "Worship", cover: 476, has: (n) => n === 433 || n === 434 || (n >= 470 && n <= 529 && n !== 525) || n >= 550 },
     { key: "word", name: "The Word and notes", cover: 537, has: (n) => n === 525 || (n >= 531 && n <= 548) },
-  ].map((a) => ({ ...a, ids: photos.filter(a.has) }));
-  const listOf = (key) => albums.find((a) => a.key === key)?.ids || photos;
+  ].map((a) => ({ ...a, ids: dayOne.filter(a.has) }));
+  // Day 1 is split into the albums above; every later day with photos is one album.
+  albums.push(...days.slice(1).filter((d) => d.ids.length));
+  const groups = [{ key: "all", name: "All", ids: photos }, ...days.filter((d) => d.ids.length), ...albums.filter((a) => !days.includes(a))];
+  const listOf = (key) => groups.find((g) => g.key === key)?.ids || photos;
   const albumOf = (id) => albums.find((a) => a.ids.includes(id));
   const src = (id, thumb) => `assets/photos/1s3a${String(id).padStart(4, "0")}${thumb ? "-thumb" : ""}.webp`;
+  const clamp = (v) => Math.min(1, Math.max(0, v));
+  const mix = (a, b, t) => a + (b - a) * t;
   const tile = (id) => `assets/tiles/${id}.webp`;
   const describe = (id) => {
     const a = albumOf(id);
@@ -100,7 +117,7 @@
   let current = photos;
   const fill = (key) => {
     current = listOf(key);
-    $("#archive-title").textContent = key === "all" ? `All ${photos.length} photos` : albums.find((a) => a.key === key).name;
+    $("#archive-title").textContent = key === "all" ? `All ${photos.length} photos` : groups.find((g) => g.key === key).name;
     $$(".chips button").forEach((b) => {
       const on = b.dataset.album === key;
       b.setAttribute("aria-pressed", on);
@@ -115,7 +132,7 @@
     }));
     archive.scrollTop = 0;
   };
-  $(".chips").append(...[{ key: "all", name: "All" }, ...albums].map((a) => {
+  $(".chips").append(...groups.map((a) => {
     const b = document.createElement("button");
     b.type = "button";
     b.dataset.album = a.key;
@@ -270,6 +287,164 @@
   };
   rail.addEventListener("scroll", railState, { passive: true });
   railButtons.forEach((b) => b.addEventListener("click", () => rail.scrollBy({ left: Number(b.dataset.rail) * rail.clientWidth * 0.6, behavior: animate ? "smooth" : "auto" })));
+
+  /* ---------- Ring of days ---------- */
+
+  const ring = $(".ring");
+  const dayButton = $(".day-open button");
+  const dayNone = $(".day-none");
+  const openDay = (d) => { fill(d.key); archive.showModal(); };
+  const dayCards = days.map((d, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "day";
+    const face = document.createElement("span");
+    face.className = "day-face";
+    if (d.ids.length) face.append(picture(tile(d.cover)));
+    else {
+      const week = document.createElement("span"), date = document.createElement("b");
+      week.textContent = d.week;
+      date.textContent = d.date;
+      face.append(week, date);
+    }
+    const name = document.createElement("span");
+    name.className = "day-name";
+    name.textContent = d.name;
+    b.append(face, name);
+    b.addEventListener("click", () => {
+      if (dragged) return;
+      if (i !== day) turnTo(i);
+      else if (d.ids.length) openDay(d);
+    });
+    return b;
+  });
+  ring.append(...dayCards);
+  const dates = days.map((d, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("aria-label", `${d.name}, ${d.week} ${d.date} December`);
+    b.classList.toggle("empty", !d.ids.length);
+    const week = document.createElement("small");
+    week.textContent = d.week.slice(0, 3);
+    b.append(week, String(d.date));
+    b.addEventListener("click", () => turnTo(i));
+    return b;
+  });
+  $(".week").append(...dates);
+
+  const D = days.length;
+  const lap = (v) => ((v % D) + D) % D;
+  // Shortest way round the ring from one position to another.
+  const gapTo = (a, b) => lap(b - a + D / 2) - D / 2;
+  let day = -1, spot = 0, aim = 0, spin = 0, cardW = 0, spinning = false, spinLast = 0;
+  let grab = null, dragged = false;
+  const pickDay = (i, say = true) => {
+    if (i === day) return;
+    day = i;
+    const d = days[i], n = d.ids.length;
+    dayCards.forEach((c, k) => {
+      c.tabIndex = k === i ? 0 : -1;
+      c.setAttribute("aria-label", k !== i ? `Turn to ${days[k].name}` : n ? `Open ${n} photos from ${d.name}` : `${d.name}, no photos yet`);
+    });
+    dates.forEach((b, k) => b.setAttribute("aria-pressed", k === i));
+    dayButton.hidden = !n;
+    dayNone.hidden = !!n;
+    if (n) { dayButton.dataset.openArchive = d.key; dayButton.textContent = `See ${n} photos from ${d.name}`; }
+    else dayNone.textContent = `No photos from ${d.week} yet.`;
+    if (say) $(".day-open .sr").textContent = `${d.name}, ${d.week} ${d.date} December. ${n ? `${n} photos` : "No photos yet"}.`;
+  };
+  const drawRing = () => {
+    dayCards.forEach((c, i) => {
+      const d = gapTo(spot, i), far = Math.abs(d);
+      const turn = -75 * Math.tanh(d * 0.6), back = -1.9 * (d * d) / (d * d + 0.9);
+      c.style.transform = `translate3d(${(d * 1.16 * cardW).toFixed(1)}px,0,${(back * cardW).toFixed(1)}px) rotateY(${turn.toFixed(2)}deg)`;
+      c.style.opacity = (far < 1 ? 1 - far * 0.14 : 0.86 * clamp((2.7 - far) / 1.4)).toFixed(3);
+      c.style.visibility = far > 2.69 ? "hidden" : "";
+    });
+  };
+  const spinTick = (now) => {
+    let left = Math.min(0.25, Math.max(0, now - spinLast) / 1000);
+    spinLast = now;
+    if (!grab) {
+      // small fixed steps, so slow phones turn at the same speed as fast ones
+      for (; left > 0; left -= 0.008) {
+        const dt = Math.min(0.008, left);
+        spin += ((aim - spot) * 95 - spin * 17) * dt;
+        spot += spin * dt;
+      }
+      if (Math.abs(aim - spot) < 0.001 && Math.abs(spin) < 0.01) { spot = aim = lap(aim); spin = 0; spinning = false; }
+    }
+    drawRing();
+    if (spinning) requestAnimationFrame(spinTick);
+  };
+  const settle = () => {
+    if (!animate) { spot = aim = lap(aim); spin = 0; drawRing(); return; }
+    if (!spinning) { spinning = true; spinLast = performance.now(); requestAnimationFrame(spinTick); }
+  };
+  const turnTo = (i) => { aim = spot + gapTo(spot, i); pickDay(i); settle(); };
+
+  ring.addEventListener("pointerdown", (e) => {
+    if (e.button) return;
+    dragged = false;
+    grab = { id: e.pointerId, x: e.clientX, from: spot, moved: false, lastX: e.clientX, lastT: e.timeStamp, v: 0 };
+  });
+  ring.addEventListener("pointermove", (e) => {
+    if (!grab || e.pointerId !== grab.id) return;
+    const dx = e.clientX - grab.x;
+    if (!grab.moved) {
+      if (Math.abs(dx) < 7) return;
+      grab.moved = dragged = true;
+      grab.x = e.clientX;
+      ring.setPointerCapture(e.pointerId);
+      ring.classList.add("held-fast");
+      return;
+    }
+    const dt = e.timeStamp - grab.lastT;
+    if (dt > 0) grab.v = mix(grab.v, -(e.clientX - grab.lastX) / cardW / (dt / 1000), 0.4);
+    grab.lastX = e.clientX; grab.lastT = e.timeStamp;
+    spot = grab.from - dx / cardW;
+    spin = 0;
+    pickDay(lap(Math.round(spot)), false);
+    if (!spinning) drawRing();
+  });
+  const letGo = (e) => {
+    if (!grab || e.pointerId !== grab.id) return;
+    const { moved, v, lastT } = grab;
+    grab = null;
+    ring.classList.remove("held-fast");
+    if (!moved) { settle(); return; }
+    setTimeout(() => { dragged = false; }); // after the click that ends a drag
+    const throwBy = e.timeStamp - lastT > 90 ? 0 : Math.max(-9, Math.min(9, v));
+    spin = throwBy;
+    aim = Math.round(spot + throwBy * 0.12);
+    day = -1; // say the day aloud once it lands
+    pickDay(lap(aim));
+    settle();
+  };
+  ring.addEventListener("pointerup", letGo);
+  ring.addEventListener("pointercancel", letGo);
+  ring.addEventListener("dragstart", (e) => e.preventDefault());
+  ring.addEventListener("keydown", (e) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    turnTo(lap(day + by));
+    dayCards[day].focus({ preventScroll: true });
+  });
+
+  // Open on the newest day that has photos.
+  const newest = days.reduce((n, d, i) => (d.ids.length ? i : n), 0);
+  pickDay(newest, false);
+  spot = aim = newest;
+  if (animate) {
+    spot = newest - 1.6; // turns into place when it scrolls into view
+    const arrive = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      arrive.disconnect();
+      settle();
+    }, { threshold: 0.45 });
+    arrive.observe(ring);
+  }
 
   /* ---------- Folder ---------- */
 
@@ -430,10 +605,8 @@
   const centre = $(".centre");
   const plaque = $(".plaque");
   const tiles = $$(".tile");
-  const clamp = (v) => Math.min(1, Math.max(0, v));
   const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
   const part = (p, a, b) => ease(clamp((p - a) / (b - a)));
-  const mix = (a, b, t) => a + (b - a) * t;
   const slots = [[0, 1], [0, 0], [0, 0], [1, 0], [2, 0], [1, 1], [2, 1]]; // folder cell for each card
   let m = {};
 
@@ -441,6 +614,8 @@
     waves.forEach((w) => { w.size = w.items[0].offsetWidth; w.width = w.el.clientWidth; placeWave(w); });
     layDrop();
     railState();
+    cardW = dayCards[0].offsetWidth;
+    drawRing();
     if (!animate) return;
     const vw = root.clientWidth, vh = stage.clientHeight, small = vw <= 760;
     const gutter = parseFloat(getComputedStyle($(".bar")).marginLeft) || 20;
@@ -598,3 +773,4 @@
   document.fonts?.ready.then(refresh);
   ready = true;
 })();
+
