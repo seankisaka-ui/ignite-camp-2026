@@ -38,7 +38,10 @@
     1292, 1293, 1297, 1298, 1299, 1300, 1301, 1302, 1303, 1307, 1312, 1314, 1315, 1316, 1317, 1318,
     1319, 1331, 1332, 1333, 1334, 1341, 1343, 1352, 1353, 1354, 1356,
   ];
-  // The week of camp. To add a day's photos, list their frame numbers in ids and pick a cover from assets/tiles.
+  // The week of camp. To publish a new day, fill its ids and cover here.
+  // Steps, file names and the cover tile are written up in README.md.
+  // Day 1 is also split into activity albums below. Later days each
+  // become one album, and the hero albums button follows the newest day.
   const days = [
     { key: "day-one", name: "Day 1", week: "Sunday", date: 13, cover: 353, ids: dayOne },
     { key: "day-two", name: "Day 2", week: "Monday", date: 14, cover: 653, ids: dayTwo },
@@ -94,6 +97,7 @@
     $("form", d).addEventListener("submit", (e) => { e.preventDefault(); d.close(); });
   });
 
+  const jpegPath = (id) => src(id).replace(/\.webp$/, ".jpg");
   const photoDownload = (id, showLabel = false) => {
     const link = document.createElement("a");
     link.className = "photo-download";
@@ -105,14 +109,55 @@
     return link;
   };
   const setDownloadPhoto = (link, id) => {
-    link.href = src(id).replace(/\.webp$/, ".jpg");
+    link.href = jpegPath(id);
     link.download = link.href.split("/").pop();
+  };
+  // Share the JPEG when the phone supports it, and download it otherwise.
+  const sharePhoto = async (id) => {
+    const path = jpegPath(id);
+    const filename = path.split("/").pop();
+    const title = "Ignite Camp 2026";
+    const text = describe(id);
+    if (navigator.share) {
+      try {
+        const res = await fetch(path);
+        if (!res.ok) throw new Error("missing photo");
+        const blob = await res.blob();
+        const file = new File([blob], filename, { type: blob.type || "image/jpeg" });
+        const payload = { files: [file], title, text };
+        if (!navigator.canShare || navigator.canShare(payload)) {
+          await navigator.share(payload);
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+      try {
+        await navigator.share({ title, text, url: new URL(path, location.href).href });
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+    const a = document.createElement("a");
+    a.href = path;
+    a.download = filename;
+    document.body.append(a);
+    a.click();
+    a.remove();
   };
 
   const viewer = $(".viewer");
   const viewerImage = $(".viewer-image");
   const viewerDownload = photoDownload(photos[0], true);
-  $(".viewer-bar form").before(viewerDownload);
+  const shareButton = document.createElement("button");
+  shareButton.type = "button";
+  shareButton.className = "photo-download photo-share";
+  shareButton.setAttribute("aria-label", "Share photo");
+  shareButton.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>';
+  shareButton.append("Share");
+  shareButton.addEventListener("click", () => sharePhoto(list[at]));
+  $(".viewer-bar form").before(shareButton, viewerDownload);
   let list = photos;
   let at = 0;
   const show = (i) => {
@@ -308,6 +353,12 @@
     b.append(frame, name, size);
     return b;
   }));
+  const newestDay = days.reduce((picked, d) => (d.ids.length ? d : picked), null);
+  const latestButton = $(".albums-all");
+  if (latestButton && newestDay) {
+    latestButton.dataset.openArchive = newestDay.key;
+    latestButton.textContent = `See ${newestDay.name} photos`;
+  }
   const bar = $(".progress span");
   const railButtons = $$("[data-rail]");
   const railState = () => {
@@ -319,7 +370,47 @@
     railButtons[1].disabled = rail.scrollLeft > max - 4;
   };
   rail.addEventListener("scroll", railState, { passive: true });
-  railButtons.forEach((b) => b.addEventListener("click", () => rail.scrollBy({ left: Number(b.dataset.rail) * rail.clientWidth * 0.6, behavior: animate ? "smooth" : "auto" })));
+  // Size the cards so a whole number of them fill the row. A leftover
+  // sliver is what cut "76 photos" down to "1otos" at the end of the row.
+  const fitAlbums = () => {
+    const style = getComputedStyle(rail);
+    const gap = parseFloat(style.columnGap) || 0;
+    const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+    const avail = rail.clientWidth - pad;
+    if (avail < 80) return;
+    const preferred = Math.min(15.5 * 16, Math.max(11.5 * 16, avail * 0.22));
+    let perView = Math.max(1, Math.round((avail + gap) / (preferred + gap)));
+    if (matchMedia("(max-width: 760px)").matches) perView = Math.min(perView, 2);
+    perView = Math.min(perView, Math.max(1, albums.length));
+    const card = (avail - gap * Math.max(0, perView - 1)) / perView;
+    rail.style.setProperty("--album-w", `${card}px`);
+    rail.dataset.perView = String(perView);
+  };
+  const pageStride = () => {
+    const card = parseFloat(getComputedStyle(rail).getPropertyValue("--album-w")) || 0;
+    const gap = parseFloat(getComputedStyle(rail).columnGap) || 0;
+    const per = Number(rail.dataset.perView) || 1;
+    return per * (card + gap);
+  };
+  const snapRail = () => {
+    const page = pageStride();
+    if (!page) return;
+    const max = Math.max(0, rail.scrollWidth - rail.clientWidth);
+    let target = Math.round(rail.scrollLeft / page) * page;
+    if (max - rail.scrollLeft < page * 0.4) target = max;
+    target = Math.max(0, Math.min(max, target));
+    if (Math.abs(target - rail.scrollLeft) < 2) return;
+    rail.scrollTo({ left: target, behavior: "auto" });
+  };
+  if ("onscrollend" in rail) rail.addEventListener("scrollend", snapRail);
+  else {
+    let snapWait = 0;
+    rail.addEventListener("scroll", () => { clearTimeout(snapWait); snapWait = setTimeout(snapRail, 140); }, { passive: true });
+  }
+  railButtons.forEach((b) => b.addEventListener("click", () => {
+    const page = pageStride() || rail.clientWidth;
+    rail.scrollBy({ left: Number(b.dataset.rail) * page, behavior: animate ? "smooth" : "auto" });
+  }));
 
   /* ---------- Ring of days ---------- */
 
@@ -574,6 +665,7 @@
 
   const measure = () => {
     waves.forEach((w) => { w.size = w.items[0].offsetWidth; w.width = w.el.clientWidth; placeWave(w); });
+    fitAlbums();
     railState();
     cardW = dayCards[0].offsetWidth;
     drawRing();
