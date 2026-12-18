@@ -283,7 +283,7 @@
   }, { threshold: 0.3 });
   if (animate) {
     $$("[data-words]").forEach((el) => { if (late && el.closest(".hero")) return; count = 0; split(el); if (!el.closest(".vision")) seen.observe(el); });
-    $$(".fan, .steps, .slides, .statement, .art-stack").forEach((el) => seen.observe(el));
+    $$(".fan, .steps, .slides, .statement").forEach((el) => seen.observe(el));
   }
 
   /* ---------- Marquees ---------- */
@@ -294,7 +294,6 @@
     const first = $("ul", m);
     for (let i = 0; i < 2; i++) { const copy = first.cloneNode(true); copy.setAttribute("aria-hidden", "true"); m.append(copy); }
   });
-  $$(".wheel li").forEach((li, i) => li.style.setProperty("--i", i));
 
   /* ---------- Staircase ---------- */
 
