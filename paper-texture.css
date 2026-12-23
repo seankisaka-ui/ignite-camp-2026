@@ -1,0 +1,14 @@
+body {
+  isolation: isolate;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--paper) url("assets/paper-texture.webp") center 44% / cover no-repeat;
+  background-blend-mode: multiply;
+  opacity: .5;
+}

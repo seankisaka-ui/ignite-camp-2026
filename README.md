@@ -12,7 +12,7 @@ python3 -m http.server 8765
 
 ## Add a day's photos
 
-Day 1, Day 2 and Day 3 already have photos. Day 4 through Day 7 are in the day picker with empty albums. You only edit `gallery.js`. The “See the latest photos” button follows whichever day has photos.
+Day 1 through Day 5 already have photos. Day 6 and Day 7 are in the day picker with empty albums. You only edit `gallery.js`. The albums button follows whichever day has photos.
 
 For each new frame number (the `####` in the camera file, without leading zeros in the list):
 
@@ -22,10 +22,10 @@ For each new frame number (the `####` in the camera file, without leading zeros 
 
 Pick one frame as the cover and also save `assets/tiles/####.webp` (a portrait crop, about 576×720). The day card and the album row use that tile.
 
-Then, in the `days` array in `gallery.js`, set that day’s `ids` to the real frame numbers and `cover` to the tile’s number. Day 4 is the empty one to fill next. The numbers below are only the shape of the edit:
+Then, in the `days` array in `gallery.js`, set that day’s `ids` to the real frame numbers and `cover` to the tile’s number. Day 6 is the empty one to fill next. The numbers below are only the shape of the edit:
 
 ```js
-{ key: "day-four", name: "Day 4", week: "Wednesday", date: 16, cover: 1234, ids: [1234, 1235] },
+{ key: "day-six", name: "Day 6", week: "Friday", date: 18, cover: 1234, ids: [1234, 1235] },
 ```
 
 Bump the `?v=` on `gallery.js` in `index.html` so phones don’t keep the old script.
